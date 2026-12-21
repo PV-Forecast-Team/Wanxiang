@@ -1,5 +1,5 @@
 {
-  "threshold": 27.840138888888887,
+  "threshold": 0.85,
   "scene_csv": "",
   "case_origin": "2019-06-03 17:30:00",
   "inner_windows": 91,

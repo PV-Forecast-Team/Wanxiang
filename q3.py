@@ -24,57 +24,41 @@ def sample_cases(frame, cutoff, end):
     for site, series in frame[(frame.time >= cutoff) & (frame.time < end)].groupby("site"):
         for start in range(0, len(series) - 768 + 1, 768):
             block = series.iloc[start:start + 768]
-            if not block.time.diff().iloc[1:].eq(pd.Timedelta(minutes=15)).all():
+            times = block.time.to_numpy(dtype="datetime64[ns]")
+            if not np.all(np.diff(times) == np.timedelta64(15, "m")):
                 raise ValueError(f"Time gap in case {site} / {block.time.iloc[0]}")
             yield site, block.iloc[:672], block.iloc[672:]
-
-
-def history_bias(models, history, forecast, base):
-    """Preliminary ablation: add one fixed residual correction to the course ridge."""
-    daytime = history.nwp_ghi.to_numpy() >= 100
-    if not daytime.any():
-        return base
-    fitted_history = models[forecast.site.iloc[0]] * history.nwp_ghi.to_numpy() / 1000
-    observed_ratio = history.power_mw.to_numpy() / history.capacity_mw.to_numpy()
-    bias = np.median((observed_ratio - np.clip(fitted_history, 0, 1))[daytime])
-    capacity = forecast.capacity_mw.to_numpy()
-    return np.clip(base + bias * capacity * (forecast.nwp_ghi.to_numpy() >= 100),
-                   0, capacity)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--student", type=Path,
                         default=Path(__file__).with_name("Q3"))
-    parser.add_argument("--variant", action="append", nargs=2, default=[],
-                        metavar=("NAME", "SOLUTION_PY"))
+    parser.add_argument("--team-solution", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=Path("q3_results"))
     args = parser.parse_args()
     frame = pd.read_csv(args.student / "train.csv", parse_dates=["time"])
     frame = frame.sort_values(["site", "time"])
     baseline = load_module(args.student / "solution.py", "course_ridge")
-    variants = {name: load_module(Path(path), f"q3_variant_{i}")
-                for i, (name, path) in enumerate(args.variant)}
+    team = load_module(args.team_solution, "team_solution")
     forecast_cols = ["site", "time", "capacity_mw", "nwp_ghi", "nwp_temp"]
-    folds = {"official_dec": ("2025-11-30", "2026-01-01"),
-             "rolling_apr": ("2025-04-01", "2025-05-03"),
-             "rolling_jul": ("2025-07-01", "2025-08-02"),
-             "rolling_oct": ("2025-10-01", "2025-11-02")}
+    folds = {"rolling_may": ("2025-05-22", "2025-07-25"),
+             "rolling_jul": ("2025-07-25", "2025-09-27"),
+             "rolling_sep": ("2025-09-27", "2025-11-30"),
+             "official_dec": ("2025-11-30", "2026-01-01")}
     rows = []
     for fold, (start, end) in folds.items():
         train = frame[frame.time < start]
         ridge = baseline.fit(train.copy())
-        models = {name: model.fit(train.copy()) for name, model in variants.items()}
+        models = {mode: team.fit_variant(train.copy(), mode) for mode in ("basic", "weather")}
+        models["full"] = team.fit(train.copy())
         for site, history, truth in sample_cases(frame, start, end):
             forecast = truth[forecast_cols]
             course = baseline.predict(ridge, history, forecast)
             predictions = {"SeasonalNaive": history.power_mw.to_numpy()[-96:],
-                           "CourseRidge": course,
-                           "RidgePlusHistoryBias": history_bias(ridge, history, forecast, course)}
-            for name, model in variants.items():
-                if name in predictions:
-                    raise ValueError(f"Variant name conflicts with baseline: {name}")
-                predictions[name] = model.predict(models[name], history.copy(), forecast.copy())
+                           "CourseRidge": course}
+            for mode, model in models.items():
+                predictions[mode] = team.predict(model, history.copy(), forecast.copy())
             for name, pred in predictions.items():
                 pred = np.asarray(pred, dtype=float)
                 if pred.shape != (96,) or not np.isfinite(pred).all():
@@ -88,6 +72,12 @@ def main():
     cases.to_csv(args.out / "case_scores.csv", index=False)
     site_scores.to_csv(args.out / "site_scores.csv")
     means.to_csv(args.out / "fold_scores.csv")
+    paired = cases.pivot(index=["fold", "site", "date"], columns="model", values="nmae_pct")
+    paired["history_gain_pp"] = paired.weather - paired.full
+    paired.to_csv(args.out / "paired_scores.csv")
+    summary = paired.groupby(level="fold").history_gain_pp.agg(
+        cases="size", wins=lambda x: x.gt(0).sum(), mean_gain_pp="mean", median_gain_pp="median")
+    summary.to_csv(args.out / "ablation_summary.csv")
     print(means.round(4).to_string())
 
 

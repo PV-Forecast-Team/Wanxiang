@@ -11,12 +11,6 @@ import numpy as np
 import pandas as pd
 
 
-def irradiance_ramp(values):
-    # Restrict to adjacent forecast points where at least one is daylight.
-    active = np.maximum(values[:-1], values[1:]) >= 50
-    return float(np.abs(np.diff(values))[active].mean()) if active.any() else 0.0
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("expert", type=Path)
@@ -45,32 +39,32 @@ def main():
     save_pipeline_result(result, args.out)
     scored = pd.concat([result.test_results[n].forecasts for n in names],
                        ignore_index=True)
-    weather = frame[["ds", "nwp_globalirrad", "lmd_totalirrad"]]
+    weather = frame[["ds", "nwp_globalirrad", "nwp_directirrad", "lmd_totalirrad"]]
     scored = scored.merge(weather, on="ds", validate="many_to_one")
-    train_ghi = frame.loc[frame.ds <= result.boundaries["train_end"],
-                          "nwp_globalirrad"].to_numpy()
-    threshold = float(np.median([irradiance_ramp(train_ghi[i:i+h])
-                                 for i in range(0, len(train_ghi)-h+1, h)]))
+    threshold = 0.85
     unique = scored.drop_duplicates(["origin", "ds"]).sort_values("ds")
-    ramps = unique.groupby("origin").nwp_globalirrad.agg(
-        lambda x: irradiance_ramp(x.to_numpy())).rename("ramp").reset_index()
+    totals = unique.groupby("origin")[["nwp_directirrad", "nwp_globalirrad"]].sum()
+    scenes = (totals.nwp_directirrad / totals.nwp_globalirrad).rename("direct_ratio").reset_index()
     if args.scenes:
         labels = pd.read_csv(args.scenes, parse_dates=["origin"])
-        ramps = ramps.merge(labels[["origin", "scene"]], on="origin",
+        scenes = scenes.merge(labels[["origin", "scene"]], on="origin",
                             how="left", validate="one_to_one")
-        if ramps.scene.isna().any():
+        if scenes.scene.isna().any():
             raise ValueError("Missing scene labels for test origins")
     else:
-        ramps["scene"] = np.where(ramps.ramp <= threshold, "low_ramp", "high_ramp")
-    if ramps.scene.nunique() < 2:
+        scenes["scene"] = np.where(scenes.direct_ratio >= threshold,
+                                   "直射占比较高", "直射占比较低")
+    if scenes.scene.nunique() < 2:
         raise ValueError("Need at least two nonempty test scenes")
-    scored = scored.merge(ramps, on="origin", validate="many_to_one")
+    scored = scored.merge(scenes, on="origin", validate="many_to_one")
+    scored["error"] = scored.y_pred - scored.y
     scores = scored.groupby(["scene", "model"]).agg(
         windows=("origin", "nunique"), points=("ds", "size"),
-        mae=("absolute_error", "mean"), mse=("squared_error", "mean"))
+        mae=("absolute_error", "mean"), mse=("squared_error", "mean"),
+        bias=("error", "mean"))
     scores["rmse"] = np.sqrt(scores.pop("mse"))
     scores.to_csv(args.out / "scenario_scores.csv")
-    ramps.to_csv(args.out / "test_scenes.csv", index=False)
+    scenes.to_csv(args.out / "test_scenes.csv", index=False)
     window_scores = scored.groupby(["origin", "scene", "model"]).absolute_error.mean()
     window_scores.rename("mae").to_csv(args.out / "window_scores.csv")
     case_origin = scored.groupby("origin").absolute_error.mean().idxmax()
