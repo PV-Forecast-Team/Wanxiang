@@ -39,6 +39,17 @@ def evaluate(data, start, blocks):
     return results
 
 
+def compare_history(rows):
+    # 同一场站、同一天配对，正值表示加入历史信息后误差减小。
+    gain = rows['weather'] - rows['full']
+    print(f"历史特征使 {int((gain > 0).sum())}/{len(rows)} 个站日的误差下降")
+    print(f"平均降幅 {gain.mean():+.4f} 个百分点，中位数 {gain.median():+.4f} 个百分点")
+    for label, index in [('改善最大', gain.idxmax()), ('退步最大', gain.idxmin())]:
+        row = rows.loc[index]
+        print(f"{label}：{row['场站']} 站 {row['预测日']}，"
+              f"{row['weather']:.4f}% → {row['full']:.4f}%")
+
+
 if __name__ == '__main__':
     data = load('train.csv').sort_values(['site', 'time'])
     rows = []
@@ -49,3 +60,8 @@ if __name__ == '__main__':
     table.to_csv('逐日自测.csv', index=False, encoding='utf-8-sig', float_format='%.8f')
     print('各窗口平均 nMAE（%）')
     print(table.groupby('窗口起点').mean(numeric_only=True).round(4).to_string())
+    last_window = table['窗口起点'] == table['窗口起点'].max()
+    print('前三轮滚动验证')
+    compare_history(table[~last_window])
+    print('课程默认验证')
+    compare_history(table[last_window])
