@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--student", type=Path,
                         default=Path(__file__).with_name("Q3"))
     parser.add_argument("--team-solution", type=Path, required=True)
-    parser.add_argument("--out", type=Path, default=Path("q3_results"))
+    parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "实验结果")
     args = parser.parse_args()
     frame = pd.read_csv(args.student / "train.csv", parse_dates=["time"])
     frame = frame.sort_values(["site", "time"])

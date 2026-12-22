@@ -1,9 +1,9 @@
 # 七天历史观测下的隐马尔可夫模型预测
 
-在 Windows、Python 3.13.13 环境下验证。依赖版本见 requirements.txt。进入本目录，复制上一级目录的训练数据后运行
+在 Windows、Python 3.13.13 环境下验证。依赖版本见 requirements.txt。进入本目录，复制第三题目录中的训练数据后运行
 
 ```powershell
-Copy-Item ../train.csv ./train.csv
+Copy-Item ../../train.csv ./train.csv
 python -m pip install -r requirements.txt
 python -B run.py
 ```

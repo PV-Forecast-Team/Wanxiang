@@ -14,7 +14,7 @@ import pandas as pd
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("expert", type=Path)
-    parser.add_argument("--out", type=Path, default=Path("q2_results"))
+    parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "实验结果")
     parser.add_argument("--min-train-size", type=int)
     parser.add_argument("--scenes", type=Path, help="Optional CSV with origin,scene")
     args = parser.parse_args()

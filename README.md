@@ -1,3 +1,17 @@
+# 随机过程期末作业｜次日光伏功率预测
+
+[运行说明](运行说明.md)　[第三题预测程序](第三题/solution.py)　[离线评测脚本](第三题/run.py)
+
+| 题目 | 实验代码 | 主要结果 |
+| --- | --- | --- |
+| 第一题　工作流复现 | [PVOD 滚动预测](member_A/reproduce.py) | [验证与测试误差](member_A/results/scores.csv) · [功率曲线](member_A/figures/comparison.png) |
+| 第二题　模型比较 | [天气分组与误差分析](第二题/q2.py) | [分组误差](第二题/实验结果/scenario_scores.csv) · [典型窗口](第二题/实验结果/case.png) |
+| 第三题　自主预测 | [天气状态融合](第三题/) | [三站特征](member_A/results/features.csv) · [特征消融](第三题/对照实验/树模型消融/实验结果/fold_scores.csv) · [逐日误差](第三题/逐日自测.csv) |
+
+**第三题盲测使用 `第三题/solution.py`。** 在 [第三题](第三题/) 目录下运行原版 `run.py`。本组模型在 12 月公开验证集上的 nMAE 为 1.1578%。
+
+---
+
 [中文](README.md) | [English](README.en.md)
 
 <div align="center">
